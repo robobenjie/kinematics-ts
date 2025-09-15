@@ -1,13 +1,41 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.Frame = void 0;
+exports.Frame = exports.FrameType = exports.KinematicChain = void 0;
 const IDENTITY_MATRIX = [
     [1, 0, 0],
     [0, 1, 0],
     [0, 0, 1]
 ];
+class KinematicChain {
+    constructor(tip) {
+        this.numJoints = 0;
+        this.jointFrames = [];
+        this.tip = tip;
+        let lastFrame = tip;
+        while (true) {
+            if (lastFrame.parent === null) {
+                break;
+            }
+            lastFrame = lastFrame.parent;
+            if (lastFrame.dynamic) {
+                this.jointFrames.push(lastFrame);
+            }
+        }
+        this.jointFrames.reverse();
+        this.numJoints = this.jointFrames.length;
+    }
+}
+exports.KinematicChain = KinematicChain;
+var FrameType;
+(function (FrameType) {
+    FrameType[FrameType["PRISMATIC"] = 0] = "PRISMATIC";
+    FrameType[FrameType["REVOLUTE"] = 1] = "REVOLUTE";
+    FrameType[FrameType["STATIC"] = 2] = "STATIC";
+})(FrameType || (exports.FrameType = FrameType = {}));
 class Frame {
     constructor(parent = null) {
+        this.type = FrameType.STATIC;
+        this.jointUnitVector = { x: 0, y: 0, z: 0 };
         this.parent = parent;
         this.translation = { x: 0, y: 0, z: 0 };
         // Store single 3x3 rotation matrix, initialized as identity matrix
@@ -134,6 +162,8 @@ class Frame {
             newFrame.update_callback = (rad) => {
                 newFrame.rotationMatrix = this.getRotationAboutX(rad, scratchRotationMatrix);
             };
+            newFrame.type = FrameType.REVOLUTE;
+            newFrame.jointUnitVector = { x: 1, y: 0, z: 0 };
         }
         return newFrame;
     }
@@ -149,6 +179,8 @@ class Frame {
             newFrame.update_callback = (rad) => {
                 newFrame.rotationMatrix = this.getRotationAboutY(rad, scratchRotationMatrix);
             };
+            newFrame.type = FrameType.REVOLUTE;
+            newFrame.jointUnitVector = { x: 0, y: 1, z: 0 };
         }
         return newFrame;
     }
@@ -162,21 +194,53 @@ class Frame {
             newFrame.update_callback = (rad) => {
                 newFrame.rotationMatrix = this.getRotationAboutZ(rad);
             };
+            newFrame.type = FrameType.REVOLUTE;
+            newFrame.jointUnitVector = { x: 0, y: 0, z: 1 };
         }
         return newFrame;
     }
     // Translate in 3D space by specified x, y, z
-    translate(x, y, z, name = null, dynamic = false) {
+    static_translate(x, y, z) {
         const newFrame = new Frame(this);
         newFrame.translation = { x, y, z };
-        newFrame.name = name;
-        newFrame.dynamic = dynamic;
         newFrame.calculateStaticCachedTransformTo();
-        if (dynamic) {
-            newFrame.update_callback = (pos) => {
-                newFrame.translation = pos;
-            };
-        }
+        newFrame.type = FrameType.STATIC;
+        return newFrame;
+    }
+    translate_x(x, name) {
+        const newFrame = new Frame(this);
+        newFrame.translation = { x, y: 0, z: 0 };
+        newFrame.name = name;
+        newFrame.dynamic = true;
+        newFrame.type = FrameType.PRISMATIC;
+        newFrame.jointUnitVector = { x: 1, y: 0, z: 0 };
+        newFrame.update_callback = (x) => {
+            newFrame.translation = { x, y: 0, z: 0 };
+        };
+        return newFrame;
+    }
+    translate_y(y, name) {
+        const newFrame = new Frame(this);
+        newFrame.translation = { x: 0, y, z: 0 };
+        newFrame.name = name;
+        newFrame.dynamic = true;
+        newFrame.type = FrameType.PRISMATIC;
+        newFrame.jointUnitVector = { x: 0, y: 1, z: 0 };
+        newFrame.update_callback = (y) => {
+            newFrame.translation = { x: 0, y, z: 0 };
+        };
+        return newFrame;
+    }
+    translate_z(z, name) {
+        const newFrame = new Frame(this);
+        newFrame.translation = { x: 0, y: 0, z };
+        newFrame.name = name;
+        newFrame.dynamic = true;
+        newFrame.type = FrameType.PRISMATIC;
+        newFrame.jointUnitVector = { x: 0, y: 0, z: 1 };
+        newFrame.update_callback = (z) => {
+            newFrame.translation = { x: 0, y: 0, z };
+        };
         return newFrame;
     }
     // Matrix multiplication helper function

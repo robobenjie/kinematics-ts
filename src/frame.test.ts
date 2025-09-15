@@ -226,23 +226,34 @@ describe('Frame', () => {
             });
         });
 
-        describe('translate', () => {
-            it('should create a new frame with translation', () => {
+        describe('translate_x', () => {
+            it('should create a new frame with x translation', () => {
                 const parent = new Frame();
-                const child = parent.translate(1, 2, 3, 'translated');
+                const child = parent.translate_x(1, 'translated_x');
                 
                 expect(child.parent).toBe(parent);
-                expect(child.name).toBe('translated');
-                expect(child.translation).toEqual({ x: 1, y: 2, z: 3 });
-                expect(child.dynamic).toBe(false);
+                expect(child.name).toBe('translated_x');
+                expect(child.translation).toEqual({ x: 1, y: 0, z: 0 });
+                expect(child.dynamic).toBe(true);
             });
 
-            it('should create dynamic frame when specified', () => {
+            it('should create dynamic frame', () => {
                 const parent = new Frame();
-                const child = parent.translate(1, 2, 3, 'dynamic_translate', true);
+                const child = parent.translate_x(1, 'dynamic_translate_x');
                 
                 expect(child.dynamic).toBe(true);
                 expect(child.update_callback).not.toBeNull();
+            });
+        });
+
+        describe('static_translate', () => {
+            it('should create a new frame with static translation', () => {
+                const parent = new Frame();
+                const child = parent.static_translate(1, 2, 3);
+                
+                expect(child.parent).toBe(parent);
+                expect(child.translation).toEqual({ x: 1, y: 2, z: 3 });
+                expect(child.dynamic).toBe(false);
             });
         });
     });
@@ -275,7 +286,7 @@ describe('Frame', () => {
 
             it('should calculate simple translation transform', () => {
                 const parent = new Frame();
-                const child = parent.translate(1, 2, 3);
+                const child = parent.static_translate(1, 2, 3);
                 const transform = child.getTransformTo(null);
                 
                 expect(transform.translation).toEqual({ x: 1, y: 2, z: 3 });
@@ -288,8 +299,8 @@ describe('Frame', () => {
 
             it('should calculate chained translations', () => {
                 const parent = new Frame();
-                const child1 = parent.translate(1, 0, 0);
-                const child2 = child1.translate(0, 2, 0);
+                const child1 = parent.static_translate(1, 0, 0);
+                const child2 = child1.static_translate(0, 2, 0);
                 const transform = child2.getTransformTo(null);
                 
                 expect(transform.translation.x).toBeCloseTo(1);
@@ -309,7 +320,7 @@ describe('Frame', () => {
 
             it('should transform point with translation', () => {
                 const parent = new Frame();
-                const child = parent.translate(1, 2, 3);
+                const child = parent.static_translate(1, 2, 3);
                 const point = { x: 0, y: 0, z: 0 };
                 const worldPoint = child.toWorld(point);
                 
@@ -319,7 +330,7 @@ describe('Frame', () => {
             it('should transform point with rotation and translation', () => {
                 const parent = new Frame();
                 const rotated = parent.rotate_about_z(Math.PI / 2);
-                const translated = rotated.translate(1, 0, 0);
+                const translated = rotated.static_translate(1, 0, 0);
                 const point = { x: 1, y: 0, z: 0 };
                 const worldPoint = translated.toWorld(point);
                 

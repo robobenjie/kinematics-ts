@@ -34,5 +34,8 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/yourusername/kinematics-ts.git"
+  },
+  "dependencies": {
+    "eigen": "^0.2.2"
   }
 }
