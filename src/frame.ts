@@ -1,12 +1,45 @@
 
-const IDENTITY_MATRIX = [
+interface Point3D {
+    x: number;
+    y: number;
+    z: number;
+}
+
+type Matrix3x3 = [[number, number, number], [number, number, number], [number, number, number]];
+
+interface Transform {
+    rotationMatrix: Matrix3x3;
+    translation: Point3D;
+}
+
+interface CachedTransformTo {
+    frame: Frame | null;
+    transform: Transform;
+}
+
+type UpdateCallback = (value: any) => void;
+
+const IDENTITY_MATRIX: Matrix3x3 = [
     [1, 0, 0],
     [0, 1, 0], 
     [0, 0, 1]
 ];
 
 export class Frame {
-    constructor(parent = null) {
+    parent: Frame | null;
+    translation: Point3D;
+    rotationMatrix: Matrix3x3;
+    name: string | null;
+    staticCachedTransformTo: CachedTransformTo | null;
+    dynamicCachedTransformTo: Transform | null;
+    dynamicPreAllocatedRotationMatrix: Matrix3x3;
+    preAllocatedRotatedTranslation1: Point3D;
+    preAllocatedRotatedTranslation2: Point3D;
+    transformScratchObjects: { [key: string]: Transform };
+    dynamic: boolean;
+    update_callback: UpdateCallback | null;
+
+    constructor(parent: Frame | null = null) {
         this.parent = parent;
         this.translation = { x: 0, y: 0, z: 0 };
         // Store single 3x3 rotation matrix, initialized as identity matrix
@@ -24,18 +57,18 @@ export class Frame {
         this.update_callback = null;
     }
 
-    reset() {
+    reset(): void {
         this.dynamicCachedTransformTo = null;
     }
 
-    deepReset() {
+    deepReset(): void {
         this.staticCachedTransformTo = null;
         if (this.parent) {
             this.parent.deepReset();
         }
     }
 
-    getTransformScratch(targetFrame) {
+    getTransformScratch(targetFrame: Frame | string | null): Transform {
         const key = targetFrame === null ? 'null' : (typeof targetFrame === 'string' ? targetFrame : targetFrame.name || 'object');
         if (!this.transformScratchObjects[key]) {
             this.transformScratchObjects[key] = {
@@ -46,7 +79,7 @@ export class Frame {
         return this.transformScratchObjects[key];
     }
 
-    calculateStaticCachedTransformTo() {
+    calculateStaticCachedTransformTo(): void {
         // First find the next dynamic parent
         let nextDynamicParent = this.parent;
         while (nextDynamicParent !== null && !nextDynamicParent.dynamic) {
@@ -65,7 +98,7 @@ export class Frame {
         };
     }
 
-    getRotationAboutX(rad, out = null) {
+    getRotationAboutX(rad: number, out: Matrix3x3 | null = null): Matrix3x3 {
         const cos = Math.cos(rad);
         const sin = Math.sin(rad);
         if (out) {
@@ -87,7 +120,7 @@ export class Frame {
         ];
     }
 
-    getRotationAboutY(rad, out = null) {
+    getRotationAboutY(rad: number, out: Matrix3x3 | null = null): Matrix3x3 {
         const cos = Math.cos(rad);
         const sin = Math.sin(rad);
         if (out) {
@@ -109,7 +142,7 @@ export class Frame {
         ];
     }
 
-    getRotationAboutZ(rad, out = null) {
+    getRotationAboutZ(rad: number, out: Matrix3x3 | null = null): Matrix3x3 {
         const cos = Math.cos(rad);
         const sin = Math.sin(rad);
         if (out) {
@@ -132,15 +165,15 @@ export class Frame {
     }
 
     // Rotate about X-axis by a specified radians
-    rotate_about_x(rad, name = null, dynamic = false) {
+    rotate_about_x(rad: number, name: string | null = null, dynamic: boolean = false): Frame {
         const newFrame = new Frame(this);
         newFrame.rotationMatrix = this.getRotationAboutX(rad);
         newFrame.name = name;
         newFrame.dynamic = dynamic;
         newFrame.calculateStaticCachedTransformTo();
         if (dynamic) {
-            const scratchRotationMatrix = [[0,0,0], [0,0,0], [0,0,0]];
-            newFrame.update_callback = (rad) => {
+            const scratchRotationMatrix: Matrix3x3 = [[0,0,0], [0,0,0], [0,0,0]];
+            newFrame.update_callback = (rad: number) => {
                 newFrame.rotationMatrix = this.getRotationAboutX(rad, scratchRotationMatrix);
             }
         }
@@ -148,29 +181,29 @@ export class Frame {
     }
 
     // Rotate about Y-axis by a specified radians 
-    rotate_about_y(rad, name = null, dynamic = false) {
+    rotate_about_y(rad: number, name: string | null = null, dynamic: boolean = false): Frame {
         const newFrame = new Frame(this);
         newFrame.rotationMatrix = this.getRotationAboutY(rad);
         newFrame.name = name;
         newFrame.dynamic = dynamic;
         newFrame.calculateStaticCachedTransformTo();
         if (dynamic) {
-            const scratchRotationMatrix = [[0,0,0], [0,0,0], [0,0,0]];
-            newFrame.update_callback = (rad) => {
+            const scratchRotationMatrix: Matrix3x3 = [[0,0,0], [0,0,0], [0,0,0]];
+            newFrame.update_callback = (rad: number) => {
                 newFrame.rotationMatrix = this.getRotationAboutY(rad, scratchRotationMatrix);
             }
         }
         return newFrame;
     }
 
-    rotate_about_z(rad, name = null, dynamic = false) {
+    rotate_about_z(rad: number, name: string | null = null, dynamic: boolean = false): Frame {
         const newFrame = new Frame(this);
         newFrame.rotationMatrix = this.getRotationAboutZ(rad);
         newFrame.name = name;
         newFrame.dynamic = dynamic;
         newFrame.calculateStaticCachedTransformTo();
         if (dynamic) {
-            newFrame.update_callback = (rad) => {
+            newFrame.update_callback = (rad: number) => {
                 newFrame.rotationMatrix = this.getRotationAboutZ(rad);
             }
         }
@@ -178,14 +211,14 @@ export class Frame {
     }
 
     // Translate in 3D space by specified x, y, z
-    translate(x, y, z, name = null, dynamic = false) {
+    translate(x: number, y: number, z: number, name: string | null = null, dynamic: boolean = false): Frame {
         const newFrame = new Frame(this);
         newFrame.translation = { x, y, z };
         newFrame.name = name;
         newFrame.dynamic = dynamic;
         newFrame.calculateStaticCachedTransformTo();
         if (dynamic) {
-            newFrame.update_callback = (pos) => {
+            newFrame.update_callback = (pos: Point3D) => {
                 newFrame.translation = pos;
             }
         }
@@ -193,8 +226,8 @@ export class Frame {
     }
 
     // Matrix multiplication helper function
-    static matrixMultiply(A, B, out = null) {
-        const result = out || [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    static matrixMultiply(A: Matrix3x3, B: Matrix3x3, out: Matrix3x3 | null = null): Matrix3x3 {
+        const result: Matrix3x3 = out || [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
         // Row 0
         result[0][0] = A[0][0] * B[0][0] + A[0][1] * B[1][0] + A[0][2] * B[2][0];
         result[0][1] = A[0][0] * B[0][1] + A[0][1] * B[1][1] + A[0][2] * B[2][1];
@@ -214,7 +247,7 @@ export class Frame {
     }
 
     // Applies a rotation matrix to a point
-    static applyRotationMatrix(point, rotationMatrix, out = null) {
+    static applyRotationMatrix(point: Point3D, rotationMatrix: Matrix3x3, out: Point3D | null = null): Point3D {
         const { x, y, z } = point;
         if (out) {
             out.x = rotationMatrix[0][0] * x + rotationMatrix[0][1] * y + rotationMatrix[0][2] * z;
@@ -232,7 +265,7 @@ export class Frame {
     // Recursive method to get the composite transformation to the target frame
     // Target frame can be null, which means the world frame, a string, which is
     // a frame name, or a Frame object
-    getTransformTo(targetFrame = null, out = null) {
+    getTransformTo(targetFrame: Frame | string | null = null, out: Transform | null = null): Transform {
         if (targetFrame !== null) {
             //debugger;
         }
@@ -364,7 +397,7 @@ export class Frame {
     }
 
     // Transforms a point to the world frame or a target frame
-    toWorld(point, targetFrame = null, out = null) {
+    toWorld(point: Point3D, targetFrame: Frame | string | null = null, out: Point3D | null = null): Point3D {
 
         const compositeTransform = this.getTransformTo(targetFrame, this.getTransformScratch(targetFrame));
 
