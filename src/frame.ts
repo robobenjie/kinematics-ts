@@ -25,6 +25,131 @@ const IDENTITY_MATRIX: Matrix3x3 = [
     [0, 0, 1]
 ];
 
+export const Matrix = {
+  
+    transpose(m: Matrix3x3, out: Matrix3x3 | null = null): Matrix3x3 {
+        if (!out) {
+            out = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+        }
+        out[0][0] = m[0][0];
+        out[0][1] = m[1][0];
+        out[0][2] = m[2][0];
+        out[1][0] = m[0][1];
+        out[1][1] = m[1][1];
+        out[1][2] = m[2][1];
+        out[2][0] = m[0][2];
+        out[2][1] = m[1][2];
+        out[2][2] = m[2][2];
+        return out;
+    },
+
+    // Matrix multiplication helper function
+        matrixMultiply(A: Matrix3x3, B: Matrix3x3, out: Matrix3x3 | null = null): Matrix3x3 {
+        const result: Matrix3x3 = out || [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+        // Row 0
+        result[0][0] = A[0][0] * B[0][0] + A[0][1] * B[1][0] + A[0][2] * B[2][0];
+        result[0][1] = A[0][0] * B[0][1] + A[0][1] * B[1][1] + A[0][2] * B[2][1];
+        result[0][2] = A[0][0] * B[0][2] + A[0][1] * B[1][2] + A[0][2] * B[2][2];
+
+        // Row 1 
+        result[1][0] = A[1][0] * B[0][0] + A[1][1] * B[1][0] + A[1][2] * B[2][0];
+        result[1][1] = A[1][0] * B[0][1] + A[1][1] * B[1][1] + A[1][2] * B[2][1];
+        result[1][2] = A[1][0] * B[0][2] + A[1][1] * B[1][2] + A[1][2] * B[2][2];
+
+        // Row 2
+        result[2][0] = A[2][0] * B[0][0] + A[2][1] * B[1][0] + A[2][2] * B[2][0];
+        result[2][1] = A[2][0] * B[0][1] + A[2][1] * B[1][1] + A[2][2] * B[2][1];
+        result[2][2] = A[2][0] * B[0][2] + A[2][1] * B[1][2] + A[2][2] * B[2][2];
+
+        return result;
+    },
+
+    quaternion(m: Matrix3x3, out: {x: number, y: number, z: number, w: number} | null = null) : {x: number, y: number, z: number, w: number} {
+        if (!out) {
+            out = {x: 0, y: 0, z: 0, w: 0};
+        }
+        const trace = m[0][0] + m[1][1] + m[2][2];
+        if (trace > 1e-6) {
+            out.w = 0.5 * Math.sqrt(trace + 1);
+            out.x = (m[2][1] - m[1][2]) / (4 * out.w);
+            out.y = (m[0][2] - m[2][0]) / (4 * out.w);
+            out.z = (m[1][0] - m[0][1]) / (4 * out.w);
+        } else if (m[0][0] > m[1][1] && m[0][0] > m[2][2]) {
+            out.x = 0.5 * Math.sqrt(m[0][0] - m[1][1] - m[2][2] + 1);
+            out.y = (m[1][0] + m[0][1]) / (4 * out.x);
+            out.z = (m[2][0] + m[0][2]) / (4 * out.x);
+            out.w = (m[2][1] - m[1][2]) / (4 * out.x);
+        } else if (m[1][1] > m[2][2]) {
+            out.y = 0.5 * Math.sqrt(m[1][1] - m[0][0] - m[2][2] + 1);
+            out.x = (m[1][0] + m[0][1]) / (4 * out.y);
+            out.z = (m[2][1] + m[1][2]) / (4 * out.y);
+            out.w = (m[0][2] - m[2][0]) / (4 * out.y);
+        } else {
+            out.z = 0.5 *Math.sqrt(m[2][2] - m[0][0] - m[1][1] + 1);
+            out.x = (m[2][0] + m[0][2]) / (4 * out.z);
+            out.y = (m[1][2] + m[2][1]) / (4 * out.z);
+            out.w = (m[1][0] - m[0][1]) / (4 * out.z);
+        }
+        if (out.w < 0) {
+            out.x = -out.x;
+            out.y = -out.y;
+            out.z = -out.z;
+            out.w = -out.w;
+        }
+        return Quaternion.normalize(out, out); // in place normalization
+    }
+};
+
+export const Quaternion = {
+    multiply(q1: {x: number, y: number, z: number, w: number}, q2: {x: number, y: number, z: number, w: number}, out: {x: number, y: number, z: number, w: number} | null = null): {x: number, y: number, z: number, w: number} {
+        if (!out) {
+            out = {x: 0, y: 0, z: 0, w: 0};
+        }
+        out.w = q1.w * q2.w - q1.x * q2.x - q1.y * q2.y - q1.z * q2.z;
+        out.x = q1.w * q2.x + q1.x * q2.w + q1.y * q2.z - q1.z * q2.y;
+        out.y = q1.w * q2.y + q1.y * q2.w + q1.z * q2.x - q1.x * q2.z;
+        out.z = q1.w * q2.z + q1.z * q2.w + q1.x * q2.y - q1.y * q2.x;
+        return out;
+    },
+
+    inverse(q: {x: number, y: number, z: number, w: number}, out: {x: number, y: number, z: number, w: number} | null = null): {x: number, y: number, z: number, w: number} {
+        if (!out) {
+            out = {x: 0, y: 0, z: 0, w: 0};
+        }
+        out.x = -q.x;
+        out.y = -q.y;
+        out.z = -q.z;
+        out.w = q.w;
+        return out;
+    },
+
+    normalize(q: {x: number, y: number, z: number, w: number}, out: {x: number, y: number, z: number, w: number} | null = null): {x: number, y: number, z: number, w: number} {
+        if (!out) {
+            out = {x: 0, y: 0, z: 0, w: 0};
+        }
+        const norm = Math.sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
+        out.x = q.x / norm;
+        out.y = q.y / norm;
+        out.z = q.z / norm;
+        out.w = q.w / norm;
+        return out;
+    },
+
+    difference(target: {x: number, y: number, z: number, w: number}, current: {x: number, y: number, z: number, w: number}, out: {x: number, y: number, z: number, w: number} | null = null): {x: number, y: number, z: number, w: number} {
+        if (!out) {
+            out = {x: 0, y: 0, z: 0, w: 0};
+        }
+        out = Quaternion.multiply(target, Quaternion.inverse(current), out);
+        if (out.w < 0) {
+            out.x = -out.x;
+            out.y = -out.y;
+            out.z = -out.z;
+            out.w = -out.w;
+        }
+        return Quaternion.normalize(out, out);
+    }
+}
+
 export class KinematicChain {
     numJoints: number;
     jointFrames: Frame[];
@@ -296,27 +421,6 @@ export class Frame {
         return newFrame;
     }
 
-    // Matrix multiplication helper function
-    static matrixMultiply(A: Matrix3x3, B: Matrix3x3, out: Matrix3x3 | null = null): Matrix3x3 {
-        const result: Matrix3x3 = out || [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
-        // Row 0
-        result[0][0] = A[0][0] * B[0][0] + A[0][1] * B[1][0] + A[0][2] * B[2][0];
-        result[0][1] = A[0][0] * B[0][1] + A[0][1] * B[1][1] + A[0][2] * B[2][1];
-        result[0][2] = A[0][0] * B[0][2] + A[0][1] * B[1][2] + A[0][2] * B[2][2];
-
-        // Row 1 
-        result[1][0] = A[1][0] * B[0][0] + A[1][1] * B[1][0] + A[1][2] * B[2][0];
-        result[1][1] = A[1][0] * B[0][1] + A[1][1] * B[1][1] + A[1][2] * B[2][1];
-        result[1][2] = A[1][0] * B[0][2] + A[1][1] * B[1][2] + A[1][2] * B[2][2];
-
-        // Row 2
-        result[2][0] = A[2][0] * B[0][0] + A[2][1] * B[1][0] + A[2][2] * B[2][0];
-        result[2][1] = A[2][0] * B[0][1] + A[2][1] * B[1][1] + A[2][2] * B[2][1];
-        result[2][2] = A[2][0] * B[0][2] + A[2][1] * B[1][2] + A[2][2] * B[2][2];
-
-        return result;
-    }
-
     // Applies a rotation matrix to a point
     static applyRotationMatrix(point: Point3D, rotationMatrix: Matrix3x3, out: Point3D | null = null): Point3D {
         const { x, y, z } = point;
@@ -358,7 +462,7 @@ export class Frame {
             const cachedTransform = this.staticCachedTransformTo.transform;
 
             // Combine the cached transform with parent transform
-            const combinedRotationMatrix = Frame.matrixMultiply(
+            const combinedRotationMatrix = Matrix.matrixMultiply(
                 parentTransform.rotationMatrix, 
                 cachedTransform.rotationMatrix,
                 this.dynamicPreAllocatedRotationMatrix
@@ -429,7 +533,7 @@ export class Frame {
             };
         } else {
             const parentTransform = this.parent.getTransformTo(targetFrame, this.parent.getTransformScratch(targetFrame));
-            const combinedRotationMatrix = Frame.matrixMultiply(
+            const combinedRotationMatrix = Matrix.matrixMultiply(
                 parentTransform.rotationMatrix,
                 this.rotationMatrix,
                 this.dynamicPreAllocatedRotationMatrix

@@ -1,107 +1,155 @@
-import { Frame, KinematicChain, FrameType, Point3D } from "./frame";
+import { Frame, KinematicChain, FrameType, Point3D, Matrix, Quaternion } from "./frame";
+import eig from "eigen";
 
-// Minimal TS types for an Eigen-WASM module
-export interface EigenWasmModule {
-  HEAPF64: Float64Array;               // view over the WASM heap (bytes/8)
-  _MatrixXd_new(rows: number, cols: number): number;     // returns pointer to MatrixXd
-  _MatrixXd_delete(ptr: number): void;
-  _MatrixXd_rows(ptr: number): number;
-  _MatrixXd_cols(ptr: number): number;
-  _MatrixXd_data(ptr: number): number; // returns pointer to contiguous double* data
-  // (optional) _setZero, _setConstant, etc., if your build exposes them
+
+export function frameDifferenceWorld(target: Frame, current: Frame): number[] {
+  const targetTransform = target.getTransformTo();
+  const currentTransform = current.getTransformTo();
+
+  const R_current = currentTransform.rotationMatrix;
+  const R_target = targetTransform.rotationMatrix;
+
+  // Quaternion approximation for rotation difference
+  const q_current = Matrix.quaternion(R_current);
+  const q_target = Matrix.quaternion(R_target);
+
+  const q_difference = Quaternion.difference(q_target, q_current);
+
+  const difference = [
+    targetTransform.translation.x - currentTransform.translation.x,
+    targetTransform.translation.y - currentTransform.translation.y,
+    targetTransform.translation.z - currentTransform.translation.z,
+    2 * q_difference.x,
+    2 * q_difference.y,
+    2 * q_difference.z
+  ];
+  return difference;
 }
 
-export type JacobianHandle = {
-  ptr: number;              // MatrixXd* (opaque pointer)
-  dataPtr: number;          // double* inside MatrixXd
-  data: Float64Array;       // typed view onto the matrix storage (no copies)
-  rows: 6;                  // always 6 for spatial Jacobian
-  cols: number;             // = n (joints)
-};
+
 
 /**
- * Pre-allocate a reusable 6×n Jacobian matrix in WASM
- * @param mod The Eigen WASM module
- * @param n Number of joints (columns)
- * @returns Handle to the pre-allocated Jacobian matrix
+ * KinematicsSolver provides methods for solving inverse kinematics problems
  */
-export function createJacobianHandle(mod: EigenWasmModule, n: number): JacobianHandle {
-  const rows = 6;
-  const ptr = mod._MatrixXd_new(rows, n);
-  if (!ptr) throw new Error("MatrixXd allocation failed");
+export class KinematicsSolver {
+  private static eigenReady = false;
 
-  const dataPtrBytes = mod._MatrixXd_data(ptr); // byte address
-  // Eigen's MatrixXd is contiguous column-major doubles:
-  const length = rows * n;
-  const data = new Float64Array(
-    mod.HEAPF64.buffer,
-    dataPtrBytes,           // byte offset into heap
-    length
-  );
+  /**
+   * Initialize the solver by ensuring eigen.js is ready
+   * This must be called before using any solver methods
+   */
+  static async initialize(): Promise<void> {
+    if (!KinematicsSolver.eigenReady) {
+      await eig.ready;
+      KinematicsSolver.eigenReady = true;
+    }
+  }
 
-  return { ptr, dataPtr: dataPtrBytes, data, rows: 6, cols: n };
-}
+  /**
+   * Fill column c with the 6 entries J[0..5, c]
+   * @param J The Jacobian matrix
+   * @param c Column index (joint index)
+   * @param col Array of 6 values: [vx, vy, vz, wx, wy, wz]
+   */
+  private static setJacobianColumn(J: eig.Matrix, c: number, col: number[]): void {
+    // Expect col.length === 6: [vx, vy, vz, wx, wy, wz]
+    for (let r = 0; r < 6; r++) {
+      J.set(r, c, col[r]);
+    }
+  }
 
-/**
- * Destroy the pre-allocated Jacobian matrix
- * @param mod The Eigen WASM module
- * @param J The Jacobian handle to destroy
- */
-export function destroyJacobianHandle(mod: EigenWasmModule, J: JacobianHandle): void {
-  mod._MatrixXd_delete(J.ptr);
-}
+  static step(
+    kinematicChain: KinematicChain,
+    target: Frame,
+    maxDeltaTheta: number = 0.1,
+    damping: number = 0.01,
+    differenceFunction: (target: Frame, current: Frame) => number[] = frameDifferenceWorld): number[] {
 
-/**
- * Fill column c with the 6 entries J[0..5, c] in column-major format
- * @param J The Jacobian handle
- * @param c Column index (joint index)
- * @param col Array of 6 values: [vx, vy, vz, wx, wy, wz]
- */
-export function setJacobianColumn(J: JacobianHandle, c: number, col: number[]): void {
-  const base = c * J.rows; // = c*6
-  // Expect col.length === 6: [vx, vy, vz, wx, wy, wz]
-  for (let r = 0; r < 6; r++) {
-    J.data[base + r] = col[r];
+    // Calculate the 6dof error
+    const difference = differenceFunction(target, kinematicChain.tip);
+
+    // Calculate the Jacobian matrix
+    const jacobian = KinematicsSolver.jacobian(kinematicChain);
+
+    // Calculate the SVD of the Jacobian matrix
+    const svd = eig.Decompositions.svd(jacobian, true);
+
+    // Calculate the pseudo-inverse of the Jacobian matrix
+    const n = svd.sv.rows();
+    const sdVals = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const s = svd.sv.get(i, 0);
+      sdVals[i] = s / (s*s + damping * damping);
+    }
+    const Σdagger = eig.Matrix.diagonal(new eig.Matrix(sdVals));
+    
+    const Jdagger = svd.V.matMul(Σdagger).matMul(svd.U.transpose());
+
+    // Use the pseudo-inverse of the Jacobian matrix to calculate the change in the joint angles
+    const deltaTheta = Jdagger.matMul(new eig.Matrix(difference));
+    let dtheta: number[] = [];
+
+    // Limit the change in the joint angles to the maximum allowed change
+    for (let i = 0; i < deltaTheta.rows(); i++) {
+      dtheta.push(deltaTheta.get(i, 0));
+    }
+    const maxDeltaThetaFound = Math.max(...dtheta.map(x => Math.abs(x)));
+    if (maxDeltaThetaFound > maxDeltaTheta) {
+      dtheta = dtheta.map(x => x * maxDeltaTheta / maxDeltaThetaFound);
+    }
+    return dtheta;
+  }
+
+  /**
+   * Computes the Jacobian matrix for inverse kinematics
+   * @param kinematicChain The kinematic chain containing joint frames
+   * @returns A 6×n Jacobian matrix where n is the number of joints
+   */
+  static jacobian(kinematicChain: KinematicChain): eig.Matrix {
+    if (!KinematicsSolver.eigenReady) {
+      throw new Error('KinematicsSolver must be initialized before use. Call KinematicsSolver.initialize() first.');
+    }
+
+    const n = kinematicChain.numJoints;
+    // Create 6×n matrix filled with zeros using constructor
+    const matrixData: number[][] = [];
+    for (let i = 0; i < 6; i++) {
+      matrixData[i] = new Array(n).fill(0);
+    }
+    // Access Matrix constructor at runtime
+    const eigAny = eig as any;
+    const J = new eigAny.Matrix(matrixData);
+    const toolPositionInWorld = kinematicChain.tip.toWorld({x: 0, y: 0, z: 0});
+
+    for (let i = 0; i < kinematicChain.numJoints; i++) {
+      const jointFrame = kinematicChain.jointFrames[i];
+      const jointUnitVector = jointFrame.jointUnitVector;
+      const jointType = jointFrame.type;
+      if (jointType === FrameType.REVOLUTE) {
+        const rotationAxis = {x: jointUnitVector.x, y: jointUnitVector.y, z: jointUnitVector.z};
+        const transformToWorld = jointFrame.getTransformTo();
+        const rotationAxisInWorldFrame = Frame.applyRotationMatrix(rotationAxis, transformToWorld.rotationMatrix);
+        const deltaPosition = {x: toolPositionInWorld.x - transformToWorld.translation.x, y: toolPositionInWorld.y - transformToWorld.translation.y, z: toolPositionInWorld.z - transformToWorld.translation.z};
+        const rotationAxisInWorldFrameCrossProduct = {
+            x: rotationAxisInWorldFrame.y * deltaPosition.z - rotationAxisInWorldFrame.z * deltaPosition.y,
+            y: rotationAxisInWorldFrame.z * deltaPosition.x - rotationAxisInWorldFrame.x * deltaPosition.z, 
+            z: rotationAxisInWorldFrame.x * deltaPosition.y - rotationAxisInWorldFrame.y * deltaPosition.x
+          };
+          KinematicsSolver.setJacobianColumn(J, i, 
+            [
+              rotationAxisInWorldFrameCrossProduct.x, 
+              rotationAxisInWorldFrameCrossProduct.y,
+              rotationAxisInWorldFrameCrossProduct.z,
+              rotationAxisInWorldFrame.x,
+              rotationAxisInWorldFrame.y,
+              rotationAxisInWorldFrame.z
+            ]);
+      } else if (jointType === FrameType.PRISMATIC) {
+        const transformToWorld = jointFrame.getTransformTo();
+        const prismaticAxisInWorldFrame = Frame.applyRotationMatrix(jointUnitVector, transformToWorld.rotationMatrix);
+        KinematicsSolver.setJacobianColumn(J, i, [prismaticAxisInWorldFrame.x, prismaticAxisInWorldFrame.y, prismaticAxisInWorldFrame.z, 0, 0, 0]);
+      } 
+    }
+    return J;
   }
 }
-
-/**
- * Computes the Jacobian matrix for inverse kinematics
- * @param frame The end effector frame
- * @param J Pre-allocated Jacobian handle to fill (avoids garbage creation)
- * @returns The filled Jacobian handle
- */
-export function jacobian(kinematicChain: KinematicChain, J: JacobianHandle): JacobianHandle {
-  const toolPositionInWorld = kinematicChain.tip.toWorld({x: 0, y: 0, z: 0});
-
-  for (let i = 0; i < kinematicChain.numJoints; i++) {
-    const jointFrame = kinematicChain.jointFrames[i];
-    const jointUnitVector = jointFrame.jointUnitVector;
-    const jointType = jointFrame.type;
-    if (jointType === FrameType.REVOLUTE) {
-      const rotationAxis = {x: jointUnitVector.x, y: jointUnitVector.y, z: jointUnitVector.z};
-      const transformToWorld = jointFrame.getTransformTo();
-      const rotationAxisInWorldFrame = Frame.applyRotationMatrix(rotationAxis, transformToWorld.rotationMatrix);
-      const deltaPosition = {x: toolPositionInWorld.x - transformToWorld.translation.x, y: toolPositionInWorld.y - transformToWorld.translation.y, z: toolPositionInWorld.z - transformToWorld.translation.z};
-      const rotationAxisInWorldFrameCrossProduct = {
-          x: rotationAxisInWorldFrame.y * deltaPosition.z - rotationAxisInWorldFrame.z * deltaPosition.y,
-          y: rotationAxisInWorldFrame.z * deltaPosition.x - rotationAxisInWorldFrame.x * deltaPosition.z, 
-          z: rotationAxisInWorldFrame.x * deltaPosition.y - rotationAxisInWorldFrame.y * deltaPosition.x
-        };
-        setJacobianColumn(J, i, 
-          [
-            rotationAxisInWorldFrameCrossProduct.x, 
-            rotationAxisInWorldFrameCrossProduct.y,
-            rotationAxisInWorldFrameCrossProduct.z,
-            rotationAxisInWorldFrame.x,
-            rotationAxisInWorldFrame.y,
-            rotationAxisInWorldFrame.z
-          ]);
-    } else if (jointType === FrameType.PRISMATIC) {
-      const transformToWorld = jointFrame.getTransformTo();
-      const prismaticAxisInWorldFrame = Frame.applyRotationMatrix(jointUnitVector, transformToWorld.rotationMatrix);
-      setJacobianColumn(J, i, [prismaticAxisInWorldFrame.x, prismaticAxisInWorldFrame.y, prismaticAxisInWorldFrame.z, 0, 0, 0]);
-    } 
-  }
-  return J;
-} 

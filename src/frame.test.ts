@@ -1,4 +1,4 @@
-import { Frame } from './frame';
+import { Frame, Matrix } from './frame';
 
 describe('Frame', () => {
     describe('Constructor', () => {
@@ -39,7 +39,7 @@ describe('Frame', () => {
                     [3, 2, 1]
                 ];
                 
-                const result = Frame.matrixMultiply(A, B);
+                const result = Matrix.matrixMultiply(A, B);
                 
                 expect(result).toEqual([
                     [30, 24, 18],
@@ -60,7 +60,7 @@ describe('Frame', () => {
                     [0, 0, 1]
                 ];
                 
-                const result = Frame.matrixMultiply(A, identity);
+                const result = Matrix.matrixMultiply(A, identity);
                 
                 expect(result).toEqual(A);
             });

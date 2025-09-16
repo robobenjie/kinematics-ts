@@ -13,6 +13,97 @@ interface CachedTransformTo {
     transform: Transform;
 }
 type UpdateCallback = (value: any) => void;
+export declare const Matrix: {
+    transpose(m: Matrix3x3, out?: Matrix3x3 | null): Matrix3x3;
+    matrixMultiply(A: Matrix3x3, B: Matrix3x3, out?: Matrix3x3 | null): Matrix3x3;
+    quaternion(m: Matrix3x3, out?: {
+        x: number;
+        y: number;
+        z: number;
+        w: number;
+    } | null): {
+        x: number;
+        y: number;
+        z: number;
+        w: number;
+    };
+};
+export declare const Quaternion: {
+    multiply(q1: {
+        x: number;
+        y: number;
+        z: number;
+        w: number;
+    }, q2: {
+        x: number;
+        y: number;
+        z: number;
+        w: number;
+    }, out?: {
+        x: number;
+        y: number;
+        z: number;
+        w: number;
+    } | null): {
+        x: number;
+        y: number;
+        z: number;
+        w: number;
+    };
+    inverse(q: {
+        x: number;
+        y: number;
+        z: number;
+        w: number;
+    }, out?: {
+        x: number;
+        y: number;
+        z: number;
+        w: number;
+    } | null): {
+        x: number;
+        y: number;
+        z: number;
+        w: number;
+    };
+    normalize(q: {
+        x: number;
+        y: number;
+        z: number;
+        w: number;
+    }, out?: {
+        x: number;
+        y: number;
+        z: number;
+        w: number;
+    } | null): {
+        x: number;
+        y: number;
+        z: number;
+        w: number;
+    };
+    difference(target: {
+        x: number;
+        y: number;
+        z: number;
+        w: number;
+    }, current: {
+        x: number;
+        y: number;
+        z: number;
+        w: number;
+    }, out?: {
+        x: number;
+        y: number;
+        z: number;
+        w: number;
+    } | null): {
+        x: number;
+        y: number;
+        z: number;
+        w: number;
+    };
+};
 export declare class KinematicChain {
     numJoints: number;
     jointFrames: Frame[];
@@ -56,7 +147,6 @@ export declare class Frame {
     translate_x(x: number, name: string): Frame;
     translate_y(y: number, name: string): Frame;
     translate_z(z: number, name: string): Frame;
-    static matrixMultiply(A: Matrix3x3, B: Matrix3x3, out?: Matrix3x3 | null): Matrix3x3;
     static applyRotationMatrix(point: Point3D, rotationMatrix: Matrix3x3, out?: Point3D | null): Point3D;
     getTransformTo(targetFrame?: Frame | string | null, out?: Transform | null): Transform;
     toWorld(point: Point3D, targetFrame?: Frame | string | null, out?: Point3D | null): Point3D;
