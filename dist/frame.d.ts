@@ -3,6 +3,11 @@ export interface Point3D {
     y: number;
     z: number;
 }
+export interface Vector3D {
+    x: number;
+    y: number;
+    z: number;
+}
 type Matrix3x3 = [[number, number, number], [number, number, number], [number, number, number]];
 interface Transform {
     rotationMatrix: Matrix3x3;
@@ -109,6 +114,9 @@ export declare class KinematicChain {
     jointFrames: Frame[];
     tip: Frame;
     constructor(tip: Frame);
+    setJointAngles(angles: number[]): void;
+    reset(): void;
+    deepReset(): void;
 }
 export declare enum FrameType {
     PRISMATIC = 0,
@@ -133,6 +141,7 @@ export declare class Frame {
     type: FrameType;
     jointUnitVector: Point3D;
     constructor(parent?: Frame | null);
+    static fromTransform(transform: Transform, parent?: Frame | null): Frame;
     reset(): void;
     deepReset(): void;
     getTransformScratch(targetFrame: Frame | string | null): Transform;

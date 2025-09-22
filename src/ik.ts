@@ -1,10 +1,11 @@
 import { Frame, KinematicChain, FrameType, Point3D, Matrix, Quaternion } from "./frame";
+import { Goal } from "./goals";
 import eig from "eigen";
 
 
 export function frameDifferenceWorld(target: Frame, current: Frame): number[] {
-  const targetTransform = target.getTransformTo();
-  const currentTransform = current.getTransformTo();
+  const targetTransform = target.static_translate(0,0,0).getTransformTo();
+  const currentTransform = current.static_translate(0,0,0).getTransformTo();
 
   const R_current = currentTransform.rotationMatrix;
   const R_target = targetTransform.rotationMatrix;
@@ -19,9 +20,23 @@ export function frameDifferenceWorld(target: Frame, current: Frame): number[] {
     targetTransform.translation.x - currentTransform.translation.x,
     targetTransform.translation.y - currentTransform.translation.y,
     targetTransform.translation.z - currentTransform.translation.z,
-    2 * q_difference.x,
-    2 * q_difference.y,
-    2 * q_difference.z
+    .5 * q_difference.x,
+    .5 * q_difference.y,
+    .5 * q_difference.z
+  ];
+  return difference;
+}
+
+export function positionDifferenceWorld(target: Frame, current: Frame): number[] {
+  const targetTransform = target.getTransformTo();
+  const currentTransform = current.getTransformTo();
+  const difference = [
+    targetTransform.translation.x - currentTransform.translation.x,
+    targetTransform.translation.y - currentTransform.translation.y,
+    targetTransform.translation.z - currentTransform.translation.z,
+    0,
+    0,
+    0
   ];
   return difference;
 }
@@ -60,13 +75,13 @@ export class KinematicsSolver {
 
   static step(
     kinematicChain: KinematicChain,
-    target: Frame,
+    goal: Goal,
     maxDeltaTheta: number = 0.1,
     damping: number = 0.01,
-    differenceFunction: (target: Frame, current: Frame) => number[] = frameDifferenceWorld): number[] {
+    ): number[] {
 
     // Calculate the 6dof error
-    const difference = differenceFunction(target, kinematicChain.tip);
+    const difference = goal.getError(kinematicChain.tip);
 
     // Calculate the Jacobian matrix
     const jacobian = KinematicsSolver.jacobian(kinematicChain);

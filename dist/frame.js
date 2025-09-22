@@ -141,6 +141,25 @@ class KinematicChain {
         this.jointFrames.reverse();
         this.numJoints = this.jointFrames.length;
     }
+    setJointAngles(angles) {
+        for (let i = 0; i < this.numJoints; i++) {
+            if (this.jointFrames[i].update_callback) {
+                this.jointFrames[i].update_callback(angles[i]);
+            }
+        }
+    }
+    reset() {
+        this.tip.reset();
+        for (const frame of this.jointFrames) {
+            frame.reset();
+        }
+    }
+    deepReset() {
+        this.tip.deepReset();
+        for (const frame of this.jointFrames) {
+            frame.deepReset();
+        }
+    }
 }
 exports.KinematicChain = KinematicChain;
 var FrameType;
@@ -168,6 +187,12 @@ class Frame {
         this.transformScratchObjects = {};
         this.dynamic = false;
         this.update_callback = null;
+    }
+    static fromTransform(transform, parent = null) {
+        const frame = new Frame();
+        frame.rotationMatrix = transform.rotationMatrix;
+        frame.translation = transform.translation;
+        return frame;
     }
     reset() {
         this.dynamicCachedTransformTo = null;
@@ -436,7 +461,7 @@ class Frame {
             return compositeTransform;
         }
         // Calculate new transform
-        if ((this.name && this.name === targetFrame) || this.parent === null || targetFrame === this) {
+        if ((this.name && this.name === targetFrame) || targetFrame === this) {
             if (out) {
                 // Copy identity matrix to out
                 out.rotationMatrix[0][0] = 1;
@@ -456,6 +481,29 @@ class Frame {
             return {
                 rotationMatrix: IDENTITY_MATRIX,
                 translation: { x: 0, y: 0, z: 0 }
+            };
+        }
+        else if (this.parent === null) {
+            if (out) {
+                // copy this.rotationMatrix to out
+                out.rotationMatrix[0][0] = this.rotationMatrix[0][0];
+                out.rotationMatrix[0][1] = this.rotationMatrix[0][1];
+                out.rotationMatrix[0][2] = this.rotationMatrix[0][2];
+                out.rotationMatrix[1][0] = this.rotationMatrix[1][0];
+                out.rotationMatrix[1][1] = this.rotationMatrix[1][1];
+                out.rotationMatrix[1][2] = this.rotationMatrix[1][2];
+                out.rotationMatrix[2][0] = this.rotationMatrix[2][0];
+                out.rotationMatrix[2][1] = this.rotationMatrix[2][1];
+                out.rotationMatrix[2][2] = this.rotationMatrix[2][2];
+                // copy translation to out
+                out.translation.x = this.translation.x;
+                out.translation.y = this.translation.y;
+                out.translation.z = this.translation.z;
+                return out;
+            }
+            return {
+                rotationMatrix: this.rotationMatrix,
+                translation: this.translation
             };
         }
         else {

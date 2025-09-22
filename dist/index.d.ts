@@ -12,4 +12,6 @@ export declare class Kinematics {
     static calculateVelocity(initialVelocity: Vector2D, acceleration: Vector2D, time: number): Vector2D;
     static projectileMotion(initialPosition: Vector2D, initialVelocity: Vector2D, gravity: number | undefined, time: number): KinematicState;
 }
+export * from './frame';
+export * from './renderer';
 //# sourceMappingURL=index.d.ts.map

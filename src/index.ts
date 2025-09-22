@@ -48,3 +48,8 @@ export class Kinematics {
     };
   }
 }
+
+// Export frame and renderer classes
+export * from './frame';
+export * from './renderer';
+// Note: IK exports are available via separate import to avoid bundling eigen in main export
