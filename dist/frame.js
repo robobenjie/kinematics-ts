@@ -1,6 +1,11 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.Frame = exports.FrameType = exports.KinematicChain = exports.Quaternion = exports.Matrix = void 0;
+exports.Frame = exports.FrameType = exports.KinematicChain = exports.Quaternion = exports.Matrix = exports.Vector3D = void 0;
+exports.Vector3D = {
+    dotProduct(v1, v2) {
+        return v1.x * v2.x + v1.y * v2.y + v1.z * v2.z;
+    },
+};
 const IDENTITY_MATRIX = [
     [1, 0, 0],
     [0, 1, 0],

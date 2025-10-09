@@ -71,6 +71,64 @@ export class PointGoal extends PositionGoal {
     }
 }
 
+export class onSphereGoal extends PositionGoal {
+    constructor(private center: Frame, private radius: number) {
+        super();
+    }
+    getError(frame: Frame): Vector3D {
+        const currentTranslation = this.getFrameTranslation(frame);
+        const centerPosition = this.center.toWorld({x: 0, y: 0, z: 0});
+        const vectorToCenter = {x: -centerPosition.x + currentTranslation.x, y: -centerPosition.y + currentTranslation.y, z: -centerPosition.z + currentTranslation.z};
+        const distance = Math.sqrt(Vector3D.dotProduct(vectorToCenter, vectorToCenter));
+        if (distance == 0) {
+            return {x: 0, y: 0, z: 1};
+        }
+        const scale = this.radius / distance - 1;
+        return {x: vectorToCenter.x * scale, y: vectorToCenter.y * scale, z: vectorToCenter.z * scale};
+    }
+
+    getErrorGradient(frame: Frame): Vector3D {
+        const currentTranslation = this.getFrameTranslation(frame);
+        const centerPosition = this.center.toWorld({x: 0, y: 0, z: 0});
+        const vectorToCenter = {x: centerPosition.x - currentTranslation.x, y: centerPosition.y - currentTranslation.y, z: centerPosition.z - currentTranslation.z};
+        const distance = Math.sqrt(Vector3D.dotProduct(vectorToCenter, vectorToCenter));
+        if (distance == 0) {
+            return {x: 0, y: 0, z: 0};
+        }
+        const sign = distance >= this.radius ? 1 : -1;
+        return {x: sign * vectorToCenter.x, y: sign * vectorToCenter.y, z: sign * vectorToCenter.z};
+    }
+}
+
+export class inSphereGoal extends PositionGoal {
+    constructor(private center: Frame, private radius: number) {
+        super();
+    }
+    getError(frame: Frame): Vector3D {
+        const currentTranslation = this.getFrameTranslation(frame);
+        const centerPosition = this.center.toWorld({x: 0, y: 0, z: 0});
+        const vectorToCenter = {x: -centerPosition.x + currentTranslation.x, y: -centerPosition.y + currentTranslation.y, z: -centerPosition.z + currentTranslation.z};
+        const distance = Math.sqrt(Vector3D.dotProduct(vectorToCenter, vectorToCenter));
+        if (distance < this.radius) {
+            return {x: 0, y: 0, z: 0};
+        }
+        const scale = this.radius / distance - 1;
+        return {x: vectorToCenter.x * scale, y: vectorToCenter.y * scale, z: vectorToCenter.z * scale};
+    }
+
+    getErrorGradient(frame: Frame): Vector3D {
+        const currentTranslation = this.getFrameTranslation(frame);
+        const centerPosition = this.center.toWorld({x: 0, y: 0, z: 0});
+        const vectorToCenter = {x: centerPosition.x - currentTranslation.x, y: centerPosition.y - currentTranslation.y, z: centerPosition.z - currentTranslation.z};
+        const distance = Math.sqrt(Vector3D.dotProduct(vectorToCenter, vectorToCenter));
+        if (distance < this.radius) {
+            return {x: 0, y: 0, z: 0};
+        }
+        const sign = distance >= this.radius ? 1 : -1;
+        return {x: sign * vectorToCenter.x, y: sign * vectorToCenter.y, z: sign * vectorToCenter.z};
+    }
+}
+
 
 export abstract class OrientationGoal {
     abstract getError(current: Frame): Vector3D;

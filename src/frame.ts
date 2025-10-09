@@ -11,6 +11,12 @@ export interface Vector3D {
     z: number;
 }
 
+export const Vector3D = {
+    dotProduct(v1: Vector3D, v2: Vector3D): number {
+        return v1.x * v2.x + v1.y * v2.y + v1.z * v2.z;
+    },
+}
+
 type Matrix3x3 = [[number, number, number], [number, number, number], [number, number, number]];
 
 interface Transform {

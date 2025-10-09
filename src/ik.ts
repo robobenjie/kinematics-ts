@@ -92,21 +92,13 @@ export class KinematicsSolver {
     maxDeltaTheta: number = 0.1,
     damping: number = 0.05,
     posture = null,
-    postureWeight = 0.1
+    postureWeight = 0.01
     ): number[] {
 
     // Calculate the 6dof error
     kinematicChain.reset();
     const difference = goal.getError(kinematicChain.tip);
-    const weights = [1,1,1,0.05,0.05,0.05];
-    let error_start = 0;
-    for (let i = 0; i < 6; i++) {
-      error_start += difference[i] * weights[i] * difference[i] * weights[i];
-    }
-    error_start = Math.sqrt(error_start);
-    console.log("error_start: ", error_start);
-
-
+    const weights = goal.getErrorGradient(kinematicChain.tip);
 
     // Calculate the Jacobian matrix
     const jacobian = KinematicsSolver.jacobian(kinematicChain);
@@ -172,23 +164,6 @@ export class KinematicsSolver {
 
     let dtheta: number[] = [];
 
-    // g=J⊤W⊤We
-    /*const g = jacobian.transpose().matMul(eig.Matrix.diagonal(new eig.Matrix(weights)).transpose()).matMul(eig.Matrix.diagonal(new eig.Matrix(weights))).matMul(new eig.Matrix(difference));
-    console.log("g: ");
-    printMatrix(g);
-    console.log("jacobian: ");
-    printMatrix(jacobian);
-    console.log("error: ");
-    printMatrix(new eig.Matrix(difference));
-    */
-
-    // Print stuff about joint 6
-
-    console.log("joint 7: ");
-    console.log("tip position: ", kinematicChain.tip.toWorld({x: 0, y: 0, z: 0}));
-    console.log("joint 7 position: ", kinematicChain.jointFrames[6].toWorld({x: 0, y: 0, z: 0}));
-    console.log("joint 7 angle: ", kinematicChain.jointFrames[6].jointAngle);
-    console.log("xyz jacobian: ", jacobian.get(0, 6), jacobian.get(1, 6), jacobian.get(2, 6));
     // Limit the change in the joint angles to the maximum allowed change
     for (let i = 0; i < deltaTheta.rows(); i++) {
       dtheta.push(deltaTheta.get(i, 0) + postureDeltaTheta[i]);

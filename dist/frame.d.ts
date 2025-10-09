@@ -8,6 +8,9 @@ export interface Vector3D {
     y: number;
     z: number;
 }
+export declare const Vector3D: {
+    dotProduct(v1: Vector3D, v2: Vector3D): number;
+};
 type Matrix3x3 = [[number, number, number], [number, number, number], [number, number, number]];
 interface Transform {
     rotationMatrix: Matrix3x3;
