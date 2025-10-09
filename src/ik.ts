@@ -3,6 +3,19 @@ import { Goal } from "./goals";
 import eig from "eigen";
 
 
+export function printMatrix(matrix: eig.Matrix): void {
+  const rows: number[][] = [];
+  for (let i = 0; i < matrix.rows(); i++) {
+    const row: number[] = [];
+    for (let j = 0; j < matrix.cols(); j++) {
+      row.push(matrix.get(i, j));
+    }
+    rows.push(row);
+  }
+  console.log(rows.map(row => row.map(n => n.toPrecision(3)).join("\t")).join("\n"));
+}
+
+
 export function frameDifferenceWorld(target: Frame, current: Frame): number[] {
   const targetTransform = target.static_translate(0,0,0).getTransformTo();
   const currentTransform = current.static_translate(0,0,0).getTransformTo();
@@ -77,42 +90,112 @@ export class KinematicsSolver {
     kinematicChain: KinematicChain,
     goal: Goal,
     maxDeltaTheta: number = 0.1,
-    damping: number = 0.01,
+    damping: number = 0.05,
+    posture = null,
+    postureWeight = 0.1
     ): number[] {
 
     // Calculate the 6dof error
     const difference = goal.getError(kinematicChain.tip);
+    const weights = [1,1,1,0.05,0.05,0.05];
+    let error_start = 0;
+    for (let i = 0; i < 6; i++) {
+      error_start += difference[i] * weights[i] * difference[i] * weights[i];
+    }
+    error_start = Math.sqrt(error_start);
+    console.log("error_start: ", error_start);
+
+
 
     // Calculate the Jacobian matrix
     const jacobian = KinematicsSolver.jacobian(kinematicChain);
+    for (let i = 0; i < 6; i++) {
+      KinematicsSolver.multiplyRow(jacobian, i, weights[i]);
+      difference[i] *= weights[i];
+    }
 
-    // Calculate the SVD of the Jacobian matrix
-    const svd = eig.Decompositions.svd(jacobian, true);
+    // Calculate the SVD of the Jacobian matrix. Do not thin: we neen the nullspace projector.
+    const svd = eig.Decompositions.svd(jacobian, false);
 
     // Calculate the pseudo-inverse of the Jacobian matrix
-    const n = svd.sv.rows();
-    const sdVals = new Array(n);
-    for (let i = 0; i < n; i++) {
-      const s = svd.sv.get(i, 0);
-      sdVals[i] = s / (s*s + damping * damping);
-    }
-    const Σdagger = eig.Matrix.diagonal(new eig.Matrix(sdVals));
-    
-    const Jdagger = svd.V.matMul(Σdagger).matMul(svd.U.transpose());
+    // r = number of singular values (<= min(6, numJoints))
+    const r = svd.sv.rows();
 
-    // Use the pseudo-inverse of the Jacobian matrix to calculate the change in the joint angles
-    const deltaTheta = Jdagger.matMul(new eig.Matrix(difference));
+    const numJoints = kinematicChain.numJoints;
+    const postureDeltaTheta = new Array(numJoints);
+    if (posture != null) {
+      // N = V * (I - Σ^† Σ) * V^T
+      // Create and nJoints x numJoints identity matrix and fill the first n diagonal elements.
+      const I_minus_Σdagger_Σ = eig.Matrix.identity(numJoints, numJoints)
+      for (let i = 0; i < r; i++) {
+          const s = svd.sv.get(i, 0);
+          I_minus_Σdagger_Σ.set(i, i, damping * damping/ (s*s + damping * damping));
+      }
+      const NullspaceProjector = svd.V.matMul(I_minus_Σdagger_Σ).matMul(svd.V.transpose());
+      const jointAngles = kinematicChain.getJointAngles();
+      const postureError = new Array(numJoints);
+      for (let i = 0; i < numJoints; i++) {
+        postureError[i] = posture[i] - jointAngles[i];
+      }
+      const postureProjection =  NullspaceProjector.matMul(new eig.Matrix(postureError));
+      for (let i = 0; i < numJoints; i++) {
+        postureDeltaTheta[i] = postureWeight * postureProjection.get(i, 0);
+      }
+    }
+
+  // 1. Project task error into U-basis
+  let y = svd.U.transpose().matMul(new eig.Matrix(difference)); // 6×1
+
+  // 2. Scale by damped reciprocals of singular values
+  for (let i = 0; i < r; i++) {
+    const s = svd.sv.get(i, 0);
+    const scale = s / (s*s + damping*damping);   // σ / (σ²+λ²)
+    const val = y.get(i, 0);
+    y.set(i, 0, scale * val);
+  }
+  // Zero out any leftover dimensions beyond rank
+  for (let i = r; i < y.rows(); i++) {
+    y.set(i, 0, 0);
+  }
+
+  // 3. Reconstruct joint update using first r columns of V
+  //    (V is nJ×nJ, but we only need [:,0..r-1])
+  let deltaTheta = new eig.Matrix(numJoints, 1);
+  for (let j = 0; j < numJoints; j++) {
+    let sum = 0;
+    for (let i = 0; i < r; i++) {
+      sum += svd.V.get(j, i) * y.get(i, 0);
+    }
+    deltaTheta.set(j, 0, sum);
+  }
+
     let dtheta: number[] = [];
 
+    // g=J⊤W⊤We
+    /*const g = jacobian.transpose().matMul(eig.Matrix.diagonal(new eig.Matrix(weights)).transpose()).matMul(eig.Matrix.diagonal(new eig.Matrix(weights))).matMul(new eig.Matrix(difference));
+    console.log("g: ");
+    printMatrix(g);
+    console.log("jacobian: ");
+    printMatrix(jacobian);
+    console.log("error: ");
+    printMatrix(new eig.Matrix(difference));
+    */
     // Limit the change in the joint angles to the maximum allowed change
     for (let i = 0; i < deltaTheta.rows(); i++) {
-      dtheta.push(deltaTheta.get(i, 0));
+      dtheta.push(deltaTheta.get(i, 0) + postureDeltaTheta[i]);
     }
     const maxDeltaThetaFound = Math.max(...dtheta.map(x => Math.abs(x)));
     if (maxDeltaThetaFound > maxDeltaTheta) {
       dtheta = dtheta.map(x => x * maxDeltaTheta / maxDeltaThetaFound);
     }
+
     return dtheta;
+  }
+
+  static multiplyRow(matrix: eig.Matrix, row: number, scalar: number): void {
+    for (let i = 0; i < matrix.cols(); i++) {
+      matrix.set(row, i, matrix.get(row, i) * scalar);
+    }
   }
 
   /**

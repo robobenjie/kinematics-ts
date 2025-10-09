@@ -115,6 +115,7 @@ export declare class KinematicChain {
     tip: Frame;
     constructor(tip: Frame);
     setJointAngles(angles: number[]): void;
+    getJointAngles(): number[];
     reset(): void;
     deepReset(): void;
 }
@@ -140,6 +141,7 @@ export declare class Frame {
     update_callback: UpdateCallback | null;
     type: FrameType;
     jointUnitVector: Point3D;
+    jointAngle: number;
     constructor(parent?: Frame | null);
     static fromTransform(transform: Transform, parent?: Frame | null): Frame;
     reset(): void;

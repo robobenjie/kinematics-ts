@@ -187,6 +187,14 @@ export class KinematicChain {
         }
     }
 
+    getJointAngles(): number[] {
+        const angles = new Array(this.numJoints);
+        for (let i = 0; i < this.numJoints; i++) {
+            angles[i] = this.jointFrames[i].jointAngle;
+        }
+        return angles;
+    }
+
     reset(): void {
         this.tip.reset();
         for (const frame of this.jointFrames) {
@@ -223,6 +231,7 @@ export class Frame {
     update_callback: UpdateCallback | null;
     type: FrameType = FrameType.STATIC;
     jointUnitVector: Point3D = { x: 0, y: 0, z: 0 };
+    jointAngle: number = 0;
 
     constructor(parent: Frame | null = null) {
         this.parent = parent;
@@ -240,6 +249,7 @@ export class Frame {
         this.transformScratchObjects = {};
         this.dynamic = false;
         this.update_callback = null;
+        this.jointAngle = 0;
     }
 
     static fromTransform(transform: Transform, parent: Frame | null = null): Frame {
@@ -367,6 +377,7 @@ export class Frame {
             const scratchRotationMatrix: Matrix3x3 = [[0,0,0], [0,0,0], [0,0,0]];
             newFrame.update_callback = (rad: number) => {
                 newFrame.rotationMatrix = this.getRotationAboutX(rad, scratchRotationMatrix);
+                newFrame.jointAngle = rad;
             }
             newFrame.type = FrameType.REVOLUTE;
             newFrame.jointUnitVector = { x: 1, y: 0, z: 0 };
@@ -385,6 +396,7 @@ export class Frame {
             const scratchRotationMatrix: Matrix3x3 = [[0,0,0], [0,0,0], [0,0,0]];
             newFrame.update_callback = (rad: number) => {
                 newFrame.rotationMatrix = this.getRotationAboutY(rad, scratchRotationMatrix);
+                newFrame.jointAngle = rad;
             }
             newFrame.type = FrameType.REVOLUTE;
             newFrame.jointUnitVector = { x: 0, y: 1, z: 0 };
@@ -401,6 +413,7 @@ export class Frame {
         if (dynamic) {
             newFrame.update_callback = (rad: number) => {
                 newFrame.rotationMatrix = this.getRotationAboutZ(rad);
+                newFrame.jointAngle = rad;
             }
             newFrame.type = FrameType.REVOLUTE;
             newFrame.jointUnitVector = { x: 0, y: 0, z: 1 };
@@ -426,6 +439,7 @@ export class Frame {
         newFrame.jointUnitVector = { x: 1, y: 0, z: 0 };
         newFrame.update_callback = (x: number) => {
             newFrame.translation = { x, y: 0, z: 0 };
+            newFrame.jointAngle = x;
         }
         return newFrame;
     }
@@ -439,6 +453,7 @@ export class Frame {
         newFrame.jointUnitVector = { x: 0, y: 1, z: 0 };
         newFrame.update_callback = (y: number) => {
             newFrame.translation = { x: 0, y, z: 0 };
+            newFrame.jointAngle = y;
         }
         return newFrame;
     }
@@ -452,6 +467,7 @@ export class Frame {
         newFrame.jointUnitVector = { x: 0, y: 0, z: 1 };
         newFrame.update_callback = (z: number) => {
             newFrame.translation = { x: 0, y: 0, z };
+            newFrame.jointAngle = z;
         }
         return newFrame;
     }
