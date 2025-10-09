@@ -96,6 +96,7 @@ export class KinematicsSolver {
     ): number[] {
 
     // Calculate the 6dof error
+    kinematicChain.reset();
     const difference = goal.getError(kinematicChain.tip);
     const weights = [1,1,1,0.05,0.05,0.05];
     let error_start = 0;
@@ -180,6 +181,14 @@ export class KinematicsSolver {
     console.log("error: ");
     printMatrix(new eig.Matrix(difference));
     */
+
+    // Print stuff about joint 6
+
+    console.log("joint 7: ");
+    console.log("tip position: ", kinematicChain.tip.toWorld({x: 0, y: 0, z: 0}));
+    console.log("joint 7 position: ", kinematicChain.jointFrames[6].toWorld({x: 0, y: 0, z: 0}));
+    console.log("joint 7 angle: ", kinematicChain.jointFrames[6].jointAngle);
+    console.log("xyz jacobian: ", jacobian.get(0, 6), jacobian.get(1, 6), jacobian.get(2, 6));
     // Limit the change in the joint angles to the maximum allowed change
     for (let i = 0; i < deltaTheta.rows(); i++) {
       dtheta.push(deltaTheta.get(i, 0) + postureDeltaTheta[i]);
@@ -226,8 +235,9 @@ export class KinematicsSolver {
       if (jointType === FrameType.REVOLUTE) {
         const rotationAxis = {x: jointUnitVector.x, y: jointUnitVector.y, z: jointUnitVector.z};
         const transformToWorld = jointFrame.getTransformTo();
+        const jointPositionInWorld = jointFrame.toWorld({x: 0, y: 0, z: 0});
         const rotationAxisInWorldFrame = Frame.applyRotationMatrix(rotationAxis, transformToWorld.rotationMatrix);
-        const deltaPosition = {x: toolPositionInWorld.x - transformToWorld.translation.x, y: toolPositionInWorld.y - transformToWorld.translation.y, z: toolPositionInWorld.z - transformToWorld.translation.z};
+        const deltaPosition = {x: toolPositionInWorld.x - jointPositionInWorld.x, y: toolPositionInWorld.y - jointPositionInWorld.y, z: toolPositionInWorld.z - jointPositionInWorld.z};
         const rotationAxisInWorldFrameCrossProduct = {
             x: rotationAxisInWorldFrame.y * deltaPosition.z - rotationAxisInWorldFrame.z * deltaPosition.y,
             y: rotationAxisInWorldFrame.z * deltaPosition.x - rotationAxisInWorldFrame.x * deltaPosition.z, 
