@@ -119,6 +119,7 @@ export declare class KinematicChain {
     constructor(tip: Frame);
     setJointAngles(angles: number[]): void;
     getJointAngles(): number[];
+    getTipPosition(jointAngles?: number[] | null): Point3D;
     reset(): void;
     deepReset(): void;
 }

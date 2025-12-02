@@ -110,6 +110,7 @@ export class inSphereGoal extends PositionGoal {
         const vectorToCenter = {x: -centerPosition.x + currentTranslation.x, y: -centerPosition.y + currentTranslation.y, z: -centerPosition.z + currentTranslation.z};
         const distance = Math.sqrt(Vector3D.dotProduct(vectorToCenter, vectorToCenter));
         if (distance < this.radius) {
+
             return {x: 0, y: 0, z: 0};
         }
         const scale = this.radius / distance - 1;

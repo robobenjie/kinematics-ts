@@ -152,6 +152,7 @@ class KinematicChain {
                 this.jointFrames[i].update_callback(angles[i]);
             }
         }
+        this.reset();
     }
     getJointAngles() {
         const angles = new Array(this.numJoints);
@@ -159,6 +160,17 @@ class KinematicChain {
             angles[i] = this.jointFrames[i].jointAngle;
         }
         return angles;
+    }
+    getTipPosition(jointAngles = null) {
+        const currentJointAngles = this.getJointAngles();
+        if (jointAngles) {
+            this.setJointAngles(jointAngles);
+        }
+        const position = this.tip.toWorld({ x: 0, y: 0, z: 0 });
+        if (jointAngles) {
+            this.setJointAngles(currentJointAngles);
+        }
+        return position;
     }
     reset() {
         this.tip.reset();

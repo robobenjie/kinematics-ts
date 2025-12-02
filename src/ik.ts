@@ -89,7 +89,7 @@ export class KinematicsSolver {
   static step(
     kinematicChain: KinematicChain,
     goal: Goal,
-    maxDeltaTheta: number = 0.1,
+    maxDeltaTheta: number = 0.01,
     damping: number = 0.05,
     posture = null,
     postureWeight = 0.01
@@ -106,6 +106,13 @@ export class KinematicsSolver {
       KinematicsSolver.multiplyRow(jacobian, i, weights[i]);
       difference[i] *= weights[i];
     }
+
+    let startingError = 0;
+    for (let i = 0; i < 6; i++) {
+      startingError += difference[i] * difference[i] * weights[i] * weights[i];
+    }
+    startingError = Math.sqrt(startingError);
+    
 
     // Calculate the SVD of the Jacobian matrix. Do not thin: we neen the nullspace projector.
     const svd = eig.Decompositions.svd(jacobian, false);
@@ -168,12 +175,31 @@ export class KinematicsSolver {
     for (let i = 0; i < deltaTheta.rows(); i++) {
       dtheta.push(deltaTheta.get(i, 0) + postureDeltaTheta[i]);
     }
-    const maxDeltaThetaFound = Math.max(...dtheta.map(x => Math.abs(x)));
-    if (maxDeltaThetaFound > maxDeltaTheta) {
-      dtheta = dtheta.map(x => x * maxDeltaTheta / maxDeltaThetaFound);
+    for (let i = 0; i < 4; i++) {
+      const maxDeltaThetaFound = Math.max(...dtheta.map(x => Math.abs(x)));
+      let maxDeltaThetaThisIteration = maxDeltaTheta / (i + 1);
+      if (maxDeltaThetaFound > maxDeltaThetaThisIteration) {
+        dtheta = dtheta.map(x => x * maxDeltaThetaThisIteration / maxDeltaThetaFound);
+      }
+      const currJointAngles = kinematicChain.getJointAngles();
+      const endingJointAngles = dtheta.map((x, i) => currJointAngles[i] + x);
+      kinematicChain.setJointAngles(endingJointAngles);
+      const endingDifference = goal.getError(kinematicChain.tip);
+      let endingError = 0;
+      for (let i = 0; i < 6; i++) {
+        endingError += endingDifference[i] * endingDifference[i] * weights[i] * weights[i] * weights[i] * weights[i];
+      }
+      endingError = Math.sqrt(endingError);
+      kinematicChain.setJointAngles(currJointAngles);
+      if (Math.random() < 0.05) {
+        console.log("startingError: ", startingError, "endingError: ", endingError);
+      }
+      if (endingError <= startingError) {
+        //return zeros:
+        return dtheta;
+      }
     }
-
-    return dtheta;
+    return new Array(numJoints).fill(0);
   }
 
   static multiplyRow(matrix: eig.Matrix, row: number, scalar: number): void {
